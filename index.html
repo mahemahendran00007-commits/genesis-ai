@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#101827">
+  <title>Genesis AI</title>
+  <style>
+    :root{color-scheme:dark;font-family:system-ui,-apple-system,Segoe UI,sans-serif}
+    *{box-sizing:border-box} body{margin:0;background:#0b1220;color:#eef3ff;min-height:100vh}
+    header{padding:18px 16px;background:#111c30;border-bottom:1px solid #263650;position:sticky;top:0}
+    h1{font-size:21px;margin:0} header p{margin:4px 0 0;color:#a9bad5;font-size:12px}
+    main{max-width:760px;margin:auto;padding:16px;display:flex;flex-direction:column;min-height:calc(100vh - 70px)}
+    #status{font-size:12px;color:#9eb1cf;margin-bottom:12px}
+    #chat{display:flex;flex-direction:column;gap:10px;flex:1;padding-bottom:12px}
+    .msg{padding:12px 14px;border-radius:14px;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.45;max-width:95%}
+    .user{background:#214b7a;align-self:flex-end}.assistant{background:#17243a;border:1px solid #2b3b56;align-self:flex-start}
+    .composer{position:sticky;bottom:0;background:#0b1220;padding:10px 0 max(10px,env(safe-area-inset-bottom));display:flex;gap:8px}
+    textarea{flex:1;resize:vertical;min-height:48px;max-height:140px;background:#111c30;color:white;border:1px solid #344763;border-radius:12px;padding:12px;font:inherit}
+    button{background:#5b9cff;color:#071321;border:0;border-radius:12px;padding:0 17px;font-weight:700}
+    button:disabled{opacity:.5} .tools{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 10px}
+    .tools button{padding:9px 12px;background:#1b2b44;color:#dce9ff;border:1px solid #344763}
+    .note{font-size:11px;color:#8fa3c1;line-height:1.4;margin:8px 0}
+  </style>
+</head>
+<body>
+<header><h1>✦ Genesis AI</h1><p>Your personal AI project assistant · Prototype 0.1</p></header>
+<main>
+  <div id="status">Checking connection…</div>
+  <div class="tools">
+    <button id="plan">Plan a project</button>
+    <button id="improve">Review / improve Genesis</button>
+    <button id="clear">Clear chat</button>
+  </div>
+  <section id="chat" aria-live="polite"></section>
+  <div class="composer">
+    <textarea id="prompt" placeholder="Tell Genesis what you want to do…" rows="2"></textarea>
+    <button id="send">Send</button>
+  </div>
+  <p class="note">Prototype safety: Genesis can advise and write code, but cannot independently access your phone, accounts or files. Review code before running it. API usage may cost money.</p>
+</main>
+<script>
+const chatEl=document.querySelector("#chat"), promptEl=document.querySelector("#prompt");
+const statusEl=document.querySelector("#status"), sendBtn=document.querySelector("#send");
+let messages=JSON.parse(localStorage.getItem("genesis_messages")||"[]");
+function render(){
+  chatEl.innerHTML="";
+  for(const m of messages){
+    const d=document.createElement("div"); d.className="msg "+m.role; d.textContent=m.content; chatEl.appendChild(d);
+  }
+  chatEl.scrollTop=chatEl.scrollHeight;
+}
+function save(){localStorage.setItem("genesis_messages",JSON.stringify(messages.slice(-20)));render();}
+async function health(){
+  try{const r=await fetch("/api/health");const j=await r.json();statusEl.textContent=j.ok?"Connected · "+j.version:"Not connected";}
+  catch{statusEl.textContent="Connection check failed";}
+}
+async function send(text){
+  const value=(text||promptEl.value).trim(); if(!value)return;
+  messages.push({role:"user",content:value}); promptEl.value=""; save();
+  sendBtn.disabled=true; statusEl.textContent="Genesis is thinking…";
+  try{
+    const r=await fetch("/api/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({messages:messages.slice(-20)})});
+    const j=await r.json(); if(!r.ok)throw new Error(j.error||"Request failed");
+    messages.push({role:"assistant",content:j.answer}); save(); statusEl.textContent="Ready";
+  }catch(e){messages.push({role:"assistant",content:"I hit a problem: "+e.message});save();statusEl.textContent="Needs attention";}
+  finally{sendBtn.disabled=false;promptEl.focus();}
+}
+document.querySelector("#send").addEventListener("click",()=>send());
+promptEl.addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();send();}});
+document.querySelector("#plan").addEventListener("click",()=>send("Help me plan a project. Break it into small steps, estimate the effort and identify what requires my approval."));
+document.querySelector("#improve").addEventListener("click",()=>send("Review the current Genesis AI prototype concept. Suggest three safe, testable improvements. Do not claim to change the running app."));
+document.querySelector("#clear").addEventListener("click",()=>{messages=[];save();});
+if(!messages.length)messages=[{role:"assistant",content:"Hello. I'm Genesis AI, your project assistant. I can help you plan, research and write software. What should we build first?"}];
+save();health();
+</script>
+</body></html>
